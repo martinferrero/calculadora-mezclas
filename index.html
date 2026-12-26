@@ -55,14 +55,15 @@ details summary{cursor:pointer;color:#1f5c3a;font-weight:600}
 </section>
 
 <section class="noprint">
-  <h2>2. Productos y dosis por hectárea</h2>
+  <h2>2. Productos y dosis</h2>
   <div id="prods"></div>
   <details>
     <summary>Agregar otro producto</summary>
     <div class="grid" style="margin-top:8px">
       <label>Nombre<input id="nNom"></label>
       <label>Ingrediente activo<input id="nIa"></label>
-      <label>Dosis por ha<input id="nDosis" inputmode="decimal"></label>
+      <label>Dosis<input id="nDosis" inputmode="decimal"></label>
+      <label>La dosis es<select id="nBase"><option value="ha">por hectárea</option><option value="L">por litro de agua</option></select></label>
       <label>Unidad<select id="nUn"><option>cc</option><option>g</option></select></label>
       <label>Tipo<select id="nTipo"></select></label>
       <label>Cosmo-Oil (cc por cada cc o g)<input id="nOil" inputmode="decimal" value="0"></label>
@@ -95,14 +96,14 @@ details summary{cursor:pointer;color:#1f5c3a;font-weight:600}
 const TIPOS=["Corrector de pH / coadyuvante","Polvo o granulado (WP, WG, SG)","Suspensión (SC)","Emulsión (EC)","Fertilizante o bioestimulante"];
 // Dosis: Anexo D, recomendación técnica del 22-dic-2026. oil = cc de Cosmo-Oil por cada cc o g de producto.
 const BASE=[
- {id:"mixel",n:"Mixel Top (ICA 3008)",ia:"Alquil aril poliéter alcohol · regula pH",d:30,u:"cc",t:0,oil:0,on:true},
+ {id:"mixel",n:"Mixel Top (ICA 3008)",ia:"Alquil aril poliéter alcohol · regula pH",d:1,u:"cc",b:"L",t:0,oil:0,on:true},
  {id:"explorador",n:"Explorador 55 WG (ICA 2749)",ia:"Acefato + imidacloprid · Collaria",d:500,u:"g",t:1,oil:357/2500,on:true,sobre:250},
  {id:"evito",n:"Evito T (ICA 1644)",ia:"Tebuconazole + fluoxastrobin · Pyricularia",d:300,u:"cc",t:2,oil:143/1500,on:true},
  {id:"fury",n:"Fury 40 EC (ICA 0305)",ia:"Zeta-cipermetrina · Collaria",d:71,u:"cc",t:3,oil:71/357,on:true},
  {id:"pasto5",n:"Pasto 5 (ICA 6452)",ia:"Fertilizante",d:1700,u:"g",t:4,oil:0,on:true},
  {id:"poliquel",n:"Poliquel Magnesio (ICA 7229)",ia:"Aminoácidos · bioestimulación",d:500,u:"cc",t:4,oil:0,on:true}
 ];
-const KEY="colfog-mezclas-v1";
+const KEY="colfog-mezclas-v2";
 const $=id=>document.getElementById(id);
 const clone=()=>BASE.map(p=>({...p}));
 let prods=clone();
@@ -123,7 +124,7 @@ function renderProds(){
    <div class="top"><input type="checkbox" data-i="${i}" data-k="on" ${p.on?"checked":""} aria-label="Usar ${esc(p.n)}">
    <div><b>${esc(p.n)}</b><br><small>${esc(p.ia)}</small></div>
    ${p.custom?`<button class="x" data-del="${i}" aria-label="Eliminar">✕</button>`:""}</div>
-   <div class="dos"><label>Dosis por ha<input inputmode="decimal" data-i="${i}" data-k="d" value="${f(p.d,3).replace(/\./g,"")}"></label>
+   <div class="dos"><label>${p.b==="L"?"Dosis por litro de agua":"Dosis por ha"}<input inputmode="decimal" data-i="${i}" data-k="d" value="${f(p.d,3).replace(/\./g,"")}"></label>
    <label>Unidad<select data-i="${i}" data-k="u"><option ${p.u==="cc"?"selected":""}>cc</option><option ${p.u==="g"?"selected":""}>g</option></select></label>
    <label>Cosmo-Oil (cc por cc o g)<input inputmode="decimal" data-i="${i}" data-k="oil" value="${f(p.oil,3)}"></label></div></div>`).join("");
 }
@@ -138,8 +139,9 @@ function calc(){
   if(sel.some(p=>!(p.d>0)||!(p.oil>=0))){$("out").innerHTML='<p class="err">Revisa las dosis de los productos marcados.</p>';texto="";return}
   const total=area*vol, haT=tank/vol;
   let llenos=Math.floor(total/tank+1e-9), resto=total-llenos*tank; if(resto<0.01)resto=0;
-  const filas=sel.map(p=>({n:p.n,u:p.u,p,porHa:p.d}));
-  const oilHa=sel.reduce((s,p)=>s+p.d*p.oil,0);
+  // Los productos "por litro de agua" no dependen de las hectáreas: dosis x litros.
+  const filas=sel.map(p=>({n:p.n,u:p.u,p,porHa:p.b==="L"?p.d*vol:p.d}));
+  const oilHa=sel.reduce((s,p)=>s+(p.b==="L"?p.d*vol:p.d)*p.oil,0);
   if(oilHa>0)filas.push({n:"Cosmo-Oil (ICA 10175)",u:"cc",porHa:oilHa});
   const sobres=(r,v)=>r.p&&r.p.sobre&&r.u==="g"?`<br><small>${f(v/r.p.sobre,2)} sobres de ${r.p.sobre} g</small>`:"";
   const cols=[];
@@ -158,6 +160,11 @@ function ordenHtml(sel){
   const pasos=["Llenar el tanque con agua hasta la mitad y encender la agitación."];
   TIPOS.forEach((t,i)=>{
     const g=sel.filter(p=>p.t===i); if(!g.length)return;
+    if(i===0&&g.some(p=>p.id==="mixel")){
+      pasos.push("Primero el Mixel Top, sin encapsular: 1 cc por cada litro de agua. Revolver bien; el pH del agua debe quedar entre 6 y 7.");
+      const otros=g.filter(p=>p.id!=="mixel"); if(otros.length)pasos.push(`${t}: ${otros.map(p=>esc(p.n)).join(", ")}.`);
+      return;
+    }
     const extra=i===1?" (disolver antes en un balde con agua)":"";
     pasos.push(`${t}: ${g.map(p=>esc(p.n)+(p.oil>0?" (premezclado con su Cosmo-Oil)":"")).join(", ")}${extra}.`);
   });
@@ -181,7 +188,7 @@ $("add").onclick=()=>{
   const n=$("nNom").value.trim(),d=num($("nDosis").value),oil=num($("nOil").value||"0");
   if(!n||!(d>0)||!(oil>=0)){$("nErr").textContent="Falta el nombre o la dosis.";return}
   $("nErr").textContent="";
-  prods.push({id:"c"+Date.now(),n,ia:$("nIa").value.trim(),d,u:$("nUn").value,t:+$("nTipo").value,oil,on:true,custom:true});
+  prods.push({id:"c"+Date.now(),n,ia:$("nIa").value.trim(),d,u:$("nUn").value,t:+$("nTipo").value,b:$("nBase").value,oil,on:true,custom:true});
   ["nNom","nIa","nDosis"].forEach(k=>$(k).value="");renderProds();refresh();
 };
 $("reset").onclick=()=>{if(confirm("Se borran los productos agregados y los cambios de dosis. ¿Continuar?")){prods=clone();renderProds();refresh()}};

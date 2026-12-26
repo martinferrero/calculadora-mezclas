@@ -1,5 +1,5 @@
 // Red primero; si no hay señal usa la copia guardada.
-const C="mezclas-v1", F=["./","index.html","manifest.webmanifest","icono.png"];
+const C="mezclas-v2", F=["./","index.html","manifest.webmanifest","icono.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener("fetch",e=>{
   if(e.request.method!=="GET")return;
